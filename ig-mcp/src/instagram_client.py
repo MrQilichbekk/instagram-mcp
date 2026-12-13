@@ -414,16 +414,22 @@ class InstagramClient:
 
         try:
             # Validate image aspect ratio before API call
-            if request.image_url:
+            if request.image_url and not request.story:
                 await self._validate_image_aspect_ratio(str(request.image_url))
             # Note: Video validation would require different logic (not implemented yet)
 
             # Step 1: Create media container
-            container_data = {
-                "caption": request.caption or "",
-            }
+            container_data: Dict[str, Any] = {}
+            if not request.story:
+                container_data["caption"] = request.caption or ""
 
-            if request.image_urls:
+            if request.story:
+                container_data["media_type"] = "STORIES"
+                if request.video_url:
+                    container_data["video_url"] = str(request.video_url)
+                else:
+                    container_data["image_url"] = str(request.image_url)
+            elif request.image_urls:
                 children = []
                 for url in request.image_urls:
                     child = await self._make_request(
@@ -441,6 +447,11 @@ class InstagramClient:
                 container_data["video_url"] = str(request.video_url)
                 # Instagram accepts feed videos only as Reels
                 container_data["media_type"] = "REELS"
+                if request.trial:
+                    # Shown to non-followers only until it is graduated
+                    container_data["trial_params"] = {
+                        "graduation_strategy": request.trial_graduation
+                    }
             else:
                 raise InstagramAPIError("Either image_url, image_urls or video_url is required")
 
@@ -454,7 +465,7 @@ class InstagramClient:
             container_id = container_response["id"]
 
             # Videos are processed asynchronously; publishing too early fails
-            if request.video_url or request.image_urls:
+            if request.video_url or request.image_urls or request.story:
                 await self._wait_for_container(container_id)
 
             # Step 2: Publish the media

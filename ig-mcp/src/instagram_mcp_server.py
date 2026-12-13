@@ -168,8 +168,8 @@ class InstagramMCPServer:
                 Tool(
                     name="publish_media",
                     description=(
-                        "Upload and publish an image, video (Reel) or carousel "
-                        "to Instagram with caption and optional location"
+                        "Upload and publish an image, video (Reel), trial reel, "
+                        "story or carousel to Instagram"
                     ),
                     inputSchema={
                         "type": "object",
@@ -207,6 +207,29 @@ class InstagramMCPServer:
                                 "type": "string",
                                 "description": (
                                     "Facebook location ID for geotagging (optional)"
+                                ),
+                            },
+                            "story": {
+                                "type": "boolean",
+                                "description": (
+                                    "Publish image_url or video_url as a story "
+                                    "(9:16, no caption)"
+                                ),
+                            },
+                            "trial": {
+                                "type": "boolean",
+                                "description": (
+                                    "Publish video_url as a trial reel, shown "
+                                    "to non-followers only"
+                                ),
+                            },
+                            "trial_graduation": {
+                                "type": "string",
+                                "enum": ["MANUAL", "SS_PERFORMANCE"],
+                                "description": (
+                                    "MANUAL (default): the owner shares it to "
+                                    "followers in the app. SS_PERFORMANCE: "
+                                    "Instagram does it if the reel performs well"
                                 ),
                             },
                         },
