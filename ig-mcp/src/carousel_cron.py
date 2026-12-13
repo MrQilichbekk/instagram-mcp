@@ -39,8 +39,8 @@ WINDOWS = {
 MAX_FAILURES = 2
 
 
-def queue_prefix(secret: str) -> str:
-    digest = hmac.new(secret.encode(), b"karusel-navbat", hashlib.sha256)
+def queue_prefix(secret: str, label: bytes = b"karusel-navbat") -> str:
+    digest = hmac.new(secret.encode(), label, hashlib.sha256)
     return f"navbat-{digest.hexdigest()[:32]}"
 
 

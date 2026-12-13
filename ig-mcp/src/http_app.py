@@ -20,7 +20,7 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
-from . import carousel_cron
+from . import carousel_cron, story_cron
 from .instagram_client import InstagramClient
 from .instagram_mcp_server import InstagramMCPServer, request_instagram_client
 
@@ -28,6 +28,7 @@ logger = structlog.get_logger(__name__)
 
 MCP_PATH = "/mcp"
 CRON_PATH = "/cron/karusel"
+STORY_PATH = "/cron/story"
 STATUS_PATH = "/karusel"
 
 
@@ -55,8 +56,8 @@ async def _handle_lifespan(receive: Receive, send: Send) -> None:
             return
 
 
-async def _handle_carousel(
-    scope: Scope, receive: Receive, send: Send, report: bool
+async def _handle_schedule(
+    scope: Scope, receive: Receive, send: Send, job: str
 ) -> None:
     headers = dict(scope["headers"])
     oidc_token = headers.get(b"x-vercel-oidc-token", b"").decode()
@@ -65,16 +66,18 @@ async def _handle_carousel(
     try:
         async with httpx.AsyncClient(timeout=30.0) as http:
             store = carousel_cron.make_store(http, oidc_token)
-            if report:
+            now = datetime.now(timezone.utc)
+            if job == "status":
                 body = await carousel_cron.status(store, client, secret)
+                body["story"] = await story_cron.status(store, secret, now)
             else:
-                now = datetime.now(timezone.utc)
-                outcome = await carousel_cron.run(store, client, secret, now)
-                logger.info("Carousel cron", outcome=outcome)
+                cron = story_cron if job == "story" else carousel_cron
+                outcome = await cron.run(store, client, secret, now)
+                logger.info("Cron", job=job, outcome=outcome)
                 body = {"ok": True}  # the endpoint is public, so say nothing more
         response = JSONResponse(body)
     except Exception as e:
-        logger.error("Carousel cron failed", error_type=type(e).__name__)
+        logger.error("Cron failed", job=job, error_type=type(e).__name__)
         response = JSONResponse({"ok": False, "xato": type(e).__name__}, 500)
     finally:
         await client.close()
@@ -91,10 +94,13 @@ async def app(scope: Scope, receive: Receive, send: Send) -> None:
 
     if scope["method"] == "GET":
         if scope["path"] == CRON_PATH:
-            await _handle_carousel(scope, receive, send, report=False)
+            await _handle_schedule(scope, receive, send, "carousel")
+            return
+        if scope["path"] == STORY_PATH:
+            await _handle_schedule(scope, receive, send, "story")
             return
         if _is_authorized(scope["path"], STATUS_PATH):
-            await _handle_carousel(scope, receive, send, report=True)
+            await _handle_schedule(scope, receive, send, "status")
             return
 
     if not _is_authorized(scope["path"]):
