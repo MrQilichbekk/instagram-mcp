@@ -127,6 +127,7 @@ class PublishMediaRequest(BaseModel):
 
     image_url: Optional[HttpUrl] = None
     video_url: Optional[HttpUrl] = None
+    image_urls: Optional[List[HttpUrl]] = Field(None, min_length=2, max_length=10)
     caption: Optional[str] = None
     location_id: Optional[str] = None
     user_tags: Optional[List[UserTag]] = None
