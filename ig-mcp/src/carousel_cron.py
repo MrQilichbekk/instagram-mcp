@@ -93,6 +93,10 @@ class BlobStore:
         r.raise_for_status()
         return r.json()
 
+    async def exists(self, pathname: str) -> bool:
+        """Whether a blob is there. May lag behind ``create``, so it is no lock."""
+        return (await self.http.head(f"{self.base_url}/{pathname}")).status_code == 200
+
     async def is_jpeg(self, url: str) -> bool:
         r = await self.http.head(url)
         return r.status_code == 200 and r.headers.get("content-type") == "image/jpeg"

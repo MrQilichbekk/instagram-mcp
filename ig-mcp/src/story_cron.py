@@ -10,7 +10,7 @@ posting and works as a lock: each story is tried once and can't be posted twice.
 
 import asyncio
 from datetime import datetime
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List
 
 from .carousel_cron import TASHKENT, BlobStore, queue_prefix
 from .models.instagram_models import PublishMediaRequest
@@ -21,15 +21,12 @@ WINDOWS = {9: 1, 10: 1, 14: 2, 15: 2, 18: 3, 19: 3}
 LABEL = b"story-navbat"
 
 
-async def _load(store: BlobStore, secret: str) -> Tuple[List[str], Set[str]]:
-    files, marks = await asyncio.gather(
-        store.list(queue_prefix(secret, LABEL)), store.list("holat/story")
-    )
+async def _queue(store: BlobStore, secret: str) -> List[str]:
+    files = await store.list(queue_prefix(secret, LABEL))
     if not files:
-        return [], set()
+        return []
     newest = max(files, key=lambda b: b["uploadedAt"])
-    queue = await store.read_json(newest["url"])
-    return queue["storylar"], {b["pathname"] for b in marks}
+    return (await store.read_json(newest["url"]))["storylar"]
 
 
 def _url(store: BlobStore, name: str) -> str:
@@ -42,11 +39,11 @@ async def run(store: BlobStore, client: Any, secret: str, now: datetime) -> str:
     if now.hour not in WINDOWS:
         return "outside story hours"
     name = f"story-{now.date().isoformat()}-{WINDOWS[now.hour]}"
-    queue, markers = await _load(store, secret)
-    if name not in queue:
-        return f"{name} is not in the queue"
-    if f"holat/story/{name}" in markers:
+    # Listing and creating blobs is metered, reading is nearly free: look first.
+    if await store.exists(f"holat/story/{name}"):
         return f"{name} already done"
+    if name not in await _queue(store, secret):
+        return f"{name} is not in the queue"
     if not await store.is_jpeg(_url(store, name)):
         return f"{name} has no image"
     if not await store.create(f"holat/story/{name}", {}):
@@ -65,7 +62,8 @@ async def run(store: BlobStore, client: Any, secret: str, now: datetime) -> str:
 
 async def status(store: BlobStore, secret: str, now: datetime) -> Dict[str, Any]:
     """Report on the queue without posting anything."""
-    queue, markers = await _load(store, secret)
+    queue = await _queue(store, secret)
+    markers = {b["pathname"] for b in await store.list("holat/story")}
     today = now.astimezone(TASHKENT).date().isoformat()
     left = [
         n for n in queue if n[6:16] >= today and f"holat/story/{n}" not in markers
