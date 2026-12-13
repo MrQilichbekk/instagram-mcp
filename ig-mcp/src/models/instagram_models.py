@@ -4,7 +4,7 @@ Pydantic models for Instagram API data structures.
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import (
     BaseModel,
@@ -131,6 +131,25 @@ class PublishMediaRequest(BaseModel):
     caption: Optional[str] = None
     location_id: Optional[str] = None
     user_tags: Optional[List[UserTag]] = None
+    story: bool = False
+    trial: bool = False
+    trial_graduation: Literal["MANUAL", "SS_PERFORMANCE"] = "MANUAL"
+
+    @model_validator(mode="after")
+    def validate_story_and_trial(self):
+        """Refuse combinations that would publish something else than asked."""
+        if self.story and self.trial:
+            raise ValueError("A post cannot be both a story and a trial reel")
+        if self.trial and (not self.video_url or self.image_url or self.image_urls):
+            raise ValueError("A trial reel needs video_url and no images")
+        if self.story:
+            if self.image_urls or bool(self.image_url) == bool(self.video_url):
+                raise ValueError("A story needs exactly one image_url or video_url")
+            if self.caption or self.location_id:
+                raise ValueError(
+                    "Stories have no caption or location; put the text in the media"
+                )
+        return self
 
     @field_validator("image_url", "video_url")
     @classmethod
