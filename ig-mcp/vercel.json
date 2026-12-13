@@ -4,6 +4,12 @@
     { "path": "/cron/karusel", "schedule": "0 7 * * *" },
     { "path": "/cron/karusel", "schedule": "0 9 * * *" },
     { "path": "/cron/karusel", "schedule": "0 14 * * *" },
-    { "path": "/cron/karusel", "schedule": "0 16 * * *" }
+    { "path": "/cron/karusel", "schedule": "0 16 * * *" },
+    { "path": "/cron/story", "schedule": "0 4 * * *" },
+    { "path": "/cron/story", "schedule": "0 5 * * *" },
+    { "path": "/cron/story", "schedule": "0 9 * * *" },
+    { "path": "/cron/story", "schedule": "0 10 * * *" },
+    { "path": "/cron/story", "schedule": "0 13 * * *" },
+    { "path": "/cron/story", "schedule": "0 14 * * *" }
   ]
 }
