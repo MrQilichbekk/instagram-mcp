@@ -2,6 +2,7 @@
 Instagram API client for MCP server.
 """
 
+import asyncio
 import json
 from datetime import datetime, timedelta
 from io import BytesIO
@@ -427,6 +428,8 @@ class InstagramClient:
                 container_data["image_url"] = str(request.image_url)
             elif request.video_url:
                 container_data["video_url"] = str(request.video_url)
+                # Instagram accepts feed videos only as Reels
+                container_data["media_type"] = "REELS"
             else:
                 raise InstagramAPIError("Either image_url or video_url is required")
 
@@ -439,6 +442,10 @@ class InstagramClient:
 
             container_id = container_response["id"]
 
+            # Videos are processed asynchronously; publishing too early fails
+            if request.video_url:
+                await self._wait_for_container(container_id)
+
             # Step 2: Publish the media
             publish_data = {"creation_id": container_id}
             publish_response = await self._make_request(
@@ -450,6 +457,30 @@ class InstagramClient:
         except Exception as e:
             logger.error("Failed to publish media", error=str(e))
             raise InstagramAPIError(f"Failed to publish media: {str(e)}")
+
+    async def _wait_for_container(
+        self, container_id: str, attempts: int = 48, delay: float = 5.0
+    ) -> None:
+        """Poll a media container until Instagram has finished processing it."""
+        for _ in range(attempts):
+            status = await self._make_request(
+                "GET",
+                container_id,
+                params={"fields": "status_code,status"},
+                use_cache=False,
+            )
+            code = status.get("status_code")
+            if code == "FINISHED":
+                return
+            if code in ("ERROR", "EXPIRED"):
+                raise InstagramAPIError(
+                    f"Video processing failed: {status.get('status', code)}"
+                )
+            await asyncio.sleep(delay)
+
+        raise InstagramAPIError(
+            f"Video is still processing (container {container_id}); not published"
+        )
 
     async def get_account_pages(self) -> List[FacebookPage]:
         """Get Facebook pages connected to the account."""
