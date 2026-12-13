@@ -168,8 +168,8 @@ class InstagramMCPServer:
                 Tool(
                     name="publish_media",
                     description=(
-                        "Upload and publish an image or video to Instagram "
-                        "with caption and optional location"
+                        "Upload and publish an image, video (Reel) or carousel "
+                        "to Instagram with caption and optional location"
                     ),
                     inputSchema={
                         "type": "object",
@@ -190,6 +190,15 @@ class InstagramMCPServer:
                                     "(must be publicly accessible)"
                                 ),
                             },
+                            "image_urls": {
+                                "type": "array",
+                                "items": {"type": "string", "format": "uri"},
+                                "minItems": 2,
+                                "maxItems": 10,
+                                "description": (
+                                    "Public JPEG URLs for a carousel, in order"
+                                ),
+                            },
                             "caption": {
                                 "type": "string",
                                 "description": "Caption for the post (optional)",
@@ -201,10 +210,6 @@ class InstagramMCPServer:
                                 ),
                             },
                         },
-                        "anyOf": [
-                            {"required": ["image_url"]},
-                            {"required": ["video_url"]},
-                        ],
                     },
                 ),
                 Tool(

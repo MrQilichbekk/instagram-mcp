@@ -424,14 +424,26 @@ class InstagramClient:
                 "caption": request.caption or "",
             }
 
-            if request.image_url:
+            if request.image_urls:
+                children = []
+                for url in request.image_urls:
+                    child = await self._make_request(
+                        "POST",
+                        f"{account_id}/media",
+                        data={"image_url": str(url), "is_carousel_item": "true"},
+                    )
+                    await self._wait_for_container(child["id"])
+                    children.append(child["id"])
+                container_data["media_type"] = "CAROUSEL"
+                container_data["children"] = ",".join(children)
+            elif request.image_url:
                 container_data["image_url"] = str(request.image_url)
             elif request.video_url:
                 container_data["video_url"] = str(request.video_url)
                 # Instagram accepts feed videos only as Reels
                 container_data["media_type"] = "REELS"
             else:
-                raise InstagramAPIError("Either image_url or video_url is required")
+                raise InstagramAPIError("Either image_url, image_urls or video_url is required")
 
             if request.location_id:
                 container_data["location_id"] = request.location_id
@@ -443,7 +455,7 @@ class InstagramClient:
             container_id = container_response["id"]
 
             # Videos are processed asynchronously; publishing too early fails
-            if request.video_url:
+            if request.video_url or request.image_urls:
                 await self._wait_for_container(container_id)
 
             # Step 2: Publish the media
@@ -474,12 +486,12 @@ class InstagramClient:
                 return
             if code in ("ERROR", "EXPIRED"):
                 raise InstagramAPIError(
-                    f"Video processing failed: {status.get('status', code)}"
+                    f"Media processing failed: {status.get('status', code)}"
                 )
             await asyncio.sleep(delay)
 
         raise InstagramAPIError(
-            f"Video is still processing (container {container_id}); not published"
+            f"Media is still processing (container {container_id}); not published"
         )
 
     async def get_account_pages(self) -> List[FacebookPage]:
