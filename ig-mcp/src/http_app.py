@@ -2,27 +2,33 @@
 Streamable HTTP transport for the Instagram MCP server.
 
 Serves MCP statelessly at ``/<MCP_SECRET>/mcp`` as a plain ASGI app, suitable for
-serverless platforms such as Vercel. Run locally with:
+serverless platforms such as Vercel. ``/cron/karusel`` posts the next scheduled
+carousel and ``/<MCP_SECRET>/karusel`` reports on the queue. Run locally with:
 
     uvicorn src.http_app:app --port 8000
 """
 
 import hmac
 import os
+from datetime import datetime, timezone
 from functools import lru_cache
 
+import httpx
 import structlog
 from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
-from starlette.responses import PlainTextResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
+from . import carousel_cron
 from .instagram_client import InstagramClient
 from .instagram_mcp_server import InstagramMCPServer, request_instagram_client
 
 logger = structlog.get_logger(__name__)
 
 MCP_PATH = "/mcp"
+CRON_PATH = "/cron/karusel"
+STATUS_PATH = "/karusel"
 
 
 @lru_cache(maxsize=1)
@@ -30,12 +36,12 @@ def _get_mcp_server() -> Server:
     return InstagramMCPServer().server
 
 
-def _is_authorized(path: str) -> bool:
+def _is_authorized(path: str, endpoint: str = MCP_PATH) -> bool:
     secret = os.environ.get("MCP_SECRET", "")
     if not secret:
         logger.error("MCP_SECRET is not set; rejecting all requests")
         return False
-    expected = f"/{secret}{MCP_PATH}"
+    expected = f"/{secret}{endpoint}"
     return hmac.compare_digest(path.rstrip("/").encode(), expected.encode())
 
 
@@ -49,6 +55,32 @@ async def _handle_lifespan(receive: Receive, send: Send) -> None:
             return
 
 
+async def _handle_carousel(
+    scope: Scope, receive: Receive, send: Send, report: bool
+) -> None:
+    headers = dict(scope["headers"])
+    oidc_token = headers.get(b"x-vercel-oidc-token", b"").decode()
+    secret = os.environ["MCP_SECRET"]
+    client = InstagramClient()
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as http:
+            store = carousel_cron.make_store(http, oidc_token)
+            if report:
+                body = await carousel_cron.status(store, client, secret)
+            else:
+                now = datetime.now(timezone.utc)
+                outcome = await carousel_cron.run(store, client, secret, now)
+                logger.info("Carousel cron", outcome=outcome)
+                body = {"ok": True}  # the endpoint is public, so say nothing more
+        response = JSONResponse(body)
+    except Exception as e:
+        logger.error("Carousel cron failed", error_type=type(e).__name__)
+        response = JSONResponse({"ok": False, "xato": type(e).__name__}, 500)
+    finally:
+        await client.close()
+    await response(scope, receive, send)
+
+
 async def app(scope: Scope, receive: Receive, send: Send) -> None:
     """ASGI entry point."""
     if scope["type"] == "lifespan":
@@ -56,6 +88,14 @@ async def app(scope: Scope, receive: Receive, send: Send) -> None:
         return
     if scope["type"] != "http":
         return
+
+    if scope["method"] == "GET":
+        if scope["path"] == CRON_PATH:
+            await _handle_carousel(scope, receive, send, report=False)
+            return
+        if _is_authorized(scope["path"], STATUS_PATH):
+            await _handle_carousel(scope, receive, send, report=True)
+            return
 
     if not _is_authorized(scope["path"]):
         await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)

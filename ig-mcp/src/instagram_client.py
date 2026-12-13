@@ -241,7 +241,6 @@ class InstagramClient:
                     "Making API request",
                     method=method,
                     endpoint=endpoint,
-                    params=params,
                 )
 
                 if method.upper() == "GET":
