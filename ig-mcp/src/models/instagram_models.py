@@ -134,6 +134,7 @@ class PublishMediaRequest(BaseModel):
     story: bool = False
     trial: bool = False
     trial_graduation: Literal["MANUAL", "SS_PERFORMANCE"] = "MANUAL"
+    ai_generated: bool = False
 
     @model_validator(mode="after")
     def validate_story_and_trial(self):
