@@ -77,3 +77,9 @@ def test_normal_image_still_checked():
 def test_bad_combinations_are_refused(kwargs):
     with pytest.raises(ValueError):
         PublishMediaRequest(**kwargs)
+
+
+def test_ai_label_only_when_asked():
+    data = publish(video_url=VID, trial=True, ai_generated=True)[0][1]
+    assert data["is_ai_generated"] is True
+    assert "is_ai_generated" not in publish(video_url=VID)[0][1]
