@@ -223,6 +223,13 @@ class InstagramMCPServer:
                                     "to non-followers only"
                                 ),
                             },
+                            "ai_generated": {
+                                "type": "boolean",
+                                "description": (
+                                    "Add Instagram's AI label, e.g. for an AI "
+                                    "voice. Cannot be added after publishing"
+                                ),
+                            },
                             "trial_graduation": {
                                 "type": "string",
                                 "enum": ["MANUAL", "SS_PERFORMANCE"],

@@ -458,6 +458,10 @@ class InstagramClient:
             if request.location_id:
                 container_data["location_id"] = request.location_id
 
+            if request.ai_generated:
+                # Instagram's "AI info" label; cannot be added after publishing
+                container_data["is_ai_generated"] = True
+
             container_response = await self._make_request(
                 "POST", f"{account_id}/media", data=container_data
             )
